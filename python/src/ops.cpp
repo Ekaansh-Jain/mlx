@@ -3320,6 +3320,48 @@ void init_ops(nb::module_& m) {
             array([0, 3, 3, 4], dtype=uint32)
       )pbdoc");
   m.def(
+      "isin",
+      [](const ScalarOrArray& a_,
+         const ScalarOrArray& b_,
+         bool invert,
+         mx::StreamOrDevice s) {
+        auto [a, b] = to_arrays(a_, b_);
+        auto test = mx::reshape(b, {-1}, s);
+        if (test.size() == 0) {
+          return mx::full(a.shape(), invert, mx::bool_, s);
+        }
+        // Search the sorted test elements. This avoids an intermediate with
+        // the size of ``a`` times the size of ``b``.
+        auto sorted = mx::sort(test, s);
+        auto idx = mx::searchsorted(sorted, a, "left", s);
+        // searchsorted gives the sequence size when a value is too large.
+        auto last =
+            mx::array(static_cast<uint32_t>(test.size() - 1), idx.dtype());
+        auto hit = mx::take(sorted, mx::minimum(idx, last, s), s);
+        auto found = mx::equal(hit, a, s);
+        return invert ? mx::logical_not(found, s) : found;
+      },
+      nb::arg(),
+      nb::arg(),
+      nb::kw_only(),
+      "invert"_a = false,
+      "stream"_a = nb::none(),
+      nb::sig(
+          "def isin(a: scalar | array, b: scalar | array, /, *, invert: bool = False, stream: StreamOrDevice = None) -> array"),
+      R"pbdoc(
+        Test which elements of ``a`` are in ``b``.
+
+        Args:
+            a (array or scalar): Input array or scalar.
+            b (array or scalar): The values to test against. Used as a
+              flattened array.
+            invert (bool): If ``True``, test which elements of ``a`` are not
+              in ``b``. Default: ``False``.
+
+        Returns:
+            array: A boolean array with the shape of ``a``.
+      )pbdoc");
+  m.def(
       "topk",
       [](const mx::array& a,
          int k,

@@ -1548,6 +1548,59 @@ class TestOps(mlx_tests.MLXTestCase):
         c = mx.array(float("inf"))
         self.assertTrue(mx.allclose(c, c).item())
 
+    def test_isin(self):
+        # Membership, the inverse and the shape of the output.
+        a = mx.array([[1, 2], [3, 4]])
+        b = mx.array([2, 4, 4])
+        self.assertEqual(mx.isin(a, b).tolist(), [[False, True], [False, True]])
+        self.assertEqual(
+            mx.isin(a, b, invert=True).tolist(), [[True, False], [True, False]]
+        )
+        self.assertEqual(mx.isin(a, b).dtype, mx.bool_)
+        self.assertEqual(mx.isin(a, b).shape, (2, 2))
+
+        # The test values are used as a flattened array.
+        self.assertEqual(
+            mx.isin(a, mx.array([[2], [4]])).tolist(), [[False, True], [False, True]]
+        )
+
+        # Compare against numpy for random integer and float inputs.
+        for dtype in [np.int32, np.float32]:
+            for _ in range(10):
+                a_np = (np.random.rand(4, 5) * 8).astype(dtype)
+                b_np = (np.random.rand(6) * 8).astype(dtype)
+                self.assertTrue(
+                    np.array_equal(
+                        np.array(mx.isin(mx.array(a_np), mx.array(b_np))),
+                        np.isin(a_np, b_np),
+                    )
+                )
+
+        # An empty test array gives all False, or all True when inverted.
+        empty = mx.array([], dtype=mx.int32)
+        self.assertEqual(mx.isin(a, empty).tolist(), [[False, False], [False, False]])
+        self.assertEqual(
+            mx.isin(a, empty, invert=True).tolist(), [[True, True], [True, True]]
+        )
+
+        # A nan is never in the test values, as in numpy.
+        nan = float("nan")
+        self.assertEqual(
+            mx.isin(mx.array([nan, 1.0]), mx.array([nan, 1.0])).tolist(),
+            np.isin(np.array([nan, 1.0]), np.array([nan, 1.0])).tolist(),
+        )
+
+        # Scalars give a scalar result.
+        self.assertEqual(mx.isin(2, mx.array([1, 2])).item(), True)
+        self.assertEqual(mx.isin(5, mx.array([1, 2])).item(), False)
+        self.assertEqual(mx.isin(2, mx.array([1, 2])).shape, ())
+        self.assertEqual(mx.isin(mx.array([1, 3]), 3).tolist(), [False, True])
+
+        # The inputs promote to a common type.
+        self.assertEqual(
+            mx.isin(mx.array([1, 2]), mx.array([2.0, 3.0])).tolist(), [False, True]
+        )
+
     def test_isclose(self):
         a = mx.array([float("inf"), float("inf"), float("-inf")])
         b = mx.array([float("inf"), float("-inf"), float("-inf")])
